@@ -122,6 +122,13 @@ h2{font-size:17px;margin:18px 0 8px}
 .last{font-size:13px;background:var(--card2);border-radius:10px;padding:7px 10px;margin:10px 0 6px}
 .sets{margin-top:6px}
 .set{display:grid;grid-template-columns:28px 1fr 1fr 48px;gap:8px;align-items:center;margin:6px 0}
+.set.wr{grid-template-columns:24px 1.15fr 1fr .8fr 44px;gap:6px}
+.set.wr .field input{padding:0 30px 0 8px}
+.set.wr .field.rir input{padding:0 6px;text-align:center;color:var(--acc)}
+.set-head{display:grid;grid-template-columns:24px 1.15fr 1fr .8fr 44px;gap:6px;margin:10px 0 -2px;font-size:11.5px;color:var(--muted);text-align:center}
+.set-head button{all:unset;cursor:pointer;color:var(--acc);font-weight:700}
+.rirgoal{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:var(--card2);font-size:12px;font-weight:600}
+.rirnote{margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--card2);font-size:13.5px;line-height:1.35}
 .set.time{grid-template-columns:28px 1fr 48px}
 .set.cardio{grid-template-columns:24px 1fr 1fr 1fr 44px;gap:6px}
 .set.cardio .field input{padding:0 30px 0 8px}
@@ -296,6 +303,7 @@ table.data td.r,table.data th.r{text-align:right}
 .pick small{color:var(--muted);font-size:12px}
 .ed-ex{border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}
 .ed-ex .set{grid-template-columns:24px 1fr 1fr 40px}
+.ed-ex .set.wr{grid-template-columns:20px 1.15fr 1fr .8fr 38px}
 .ed-ex .set.time{grid-template-columns:24px 1fr 40px}
 .ed-ex .tick{font-size:16px;color:#d23b3b}
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:30;display:none;max-width:90vw;text-align:center}
@@ -570,6 +578,16 @@ function planFor(sid,e){const R=ROUT[sid];if(!R)return null;
   for(let i=0;i<R.it.length;i++){const it=R.it[i];if(it.act)continue;if(slotPlanned(sid,i)===e||it.e===e||(it.alt||[]).includes(e))return it;}return null;}
 function hitTop(e,sets,it){if(!it||kindOf(e)!=='w'||!sets)return false;const hi=topOf(repsFor(it,e));
   return !!hi&&sets.length>=it.s&&sets.every(s=>(s.reps||0)>=hi);}
+/* RIR = repeticiones que te quedaban en reserva. Objetivo: 2-3 (salud y constancia, sin ir al fallo).
+   up: toca subir · fail: llegó al tope pero al fallo (repite peso) · easy: le sobraban 4 o más en todas */
+const RIR_GOAL='2-3';
+function rirAdvice(e,sets,it){if(!it||kindOf(e)!=='w'||!sets||!sets.length)return null;
+  const lo=+(String(repsFor(it,e)).match(/\d+/)||[0])[0];const rs=sets.map(s=>s.r).filter(v=>v!=null);
+  const all=rs.length===sets.length;const top=hitTop(e,sets,it);
+  const easy=all&&sets.length>=it.s&&rs.every(v=>v>=4)&&sets.every(s=>(s.reps||0)>=lo);
+  const fail=rs.some(v=>v===0);
+  if(top&&fail)return 'fail';if(top||easy)return easy&&!top?'easy':'up';
+  if(fail)return 'hard';return null;}
 function upHint(e){const x=EX[e]||{};
   if(/ayuda/i.test(x.h||''))return 'quitar un poco de ayuda a la máquina';
   if(/lastre|Peso extra/i.test(x.h||''))return 'añadir un poco de lastre (o hacer más reps)';
@@ -583,7 +601,8 @@ function blankSet(e,p){p=p||{};return isCardio(e)?{min:'',km:'',kcal:''}:isTime(
 function parseSet(e,s){
   if(isCardio(e)){const m=num(s.min);if(m==null)return null;const o={min:m};const k=num(s.km),c=num(s.kcal);if(k!=null)o.km=k;if(c!=null)o.kcal=c;return o;}
   if(isTime(e)){const v=num(s.sec);return v==null?null:{sec:v};}
-  const r=num(s.reps);return r==null?null:{kg:num(s.kg)??0,reps:r};}
+  const r=num(s.reps);if(r==null)return null;const o={kg:num(s.kg)??0,reps:r};
+  const ri=num(s.rir);if(ri!=null&&ri>=0&&ri<=10)o.r=Math.round(ri);return o;}
 function cardioTxt(s){return [s.min+' min',s.km!=null?fmt(s.km)+' km':'',s.kcal!=null?s.kcal+' kcal':''].filter(Boolean).join(' · ');}
 const exName=e=>EX[e]?EX[e].n:e;
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2600);}
@@ -599,12 +618,13 @@ function lastFor(e,skipId,mode){mode=mode||0;
     const x=(L.ex||[]).find(x=>x.e===e&&x.sets.length&&clsOf(L,x)===mode);if(x)return{date:L.date,sets:x.sets};}
   return null;
 }
-function setTxt(e,s){return isCardio(e)?cardioTxt(s):isTime(e)?(s.sec+' s'):(fmt(s.kg)+'×'+s.reps);}
+const rirTxt=s=>s.r!=null?' @'+s.r:'';
+function setTxt(e,s){return isCardio(e)?cardioTxt(s):isTime(e)?(s.sec+' s'):(fmt(s.kg)+'×'+s.reps+rirTxt(s));}
 function setsLine(e,sets){
   if(isCardio(e))return sets.map(cardioTxt).join(' + ');
   if(isTime(e))return sets.map(s=>s.sec+' s').join(' · ');
   const same=sets.every(s=>s.kg===sets[0].kg);
-  return same?fmt(sets[0].kg)+' kg × '+sets.map(s=>s.reps).join(' · '):sets.map(s=>setTxt(e,s)).join(' · ');
+  return same?fmt(sets[0].kg)+' kg × '+sets.map(s=>s.reps+rirTxt(s)).join(' · '):sets.map(s=>setTxt(e,s)).join(' · ');
 }
 function imgTag(file,cls){return `<img src="${IMGB+file}.webp" alt="" loading="lazy" onerror="imgErr(this,'${file}')" class="${cls||''}">`;}
 function imgErr(el,file){if(!el.dataset.f){el.dataset.f=1;el.src=IMGB2+file+'.webp';}else{el.parentNode.classList.add('none');el.remove();}}
@@ -832,7 +852,7 @@ function sessionHTML(){
     <button class="btn ghost" id="discardBtn" style="min-height:38px;font-size:13px">Descartar</button></div>
   ${d.sid==='K'?'':`<button class="btn sm ${d.og?'og-on':'ghost'}" id="ogBtn" style="margin-top:10px">🏢 Otro gimnasio${d.og?' ✓':''}</button>
   ${d.og?`<div class="omnote"><span>🏢 <b>Hoy en otro gimnasio:</b> la sesión cuenta (series, calendario, músculos), pero ningún peso entra en la gráfica, los récords ni los kg movidos.</span><button id="ogOff">Quitar</button></div>`:''}`}
-  ${d.sid==='K'?`<div class="note">🚴 <b>Sesión de cardio:</b> añade bici, elíptica, cinta… Apunta los minutos; los km y las kcal si la máquina los da.${d.slots.length?'':'<br>Pulsa «＋ Añadir ejercicio» para empezar.'}</div>`:`${warmHTML()}<div class="note">⇄ <b>¿Máquina ocupada?</b> Pulsa «Cambiar» en el ejercicio y elige otro parecido.<br>⬆ <b>Subir peso:</b> cuando hagas todas las series llegando al número más alto de reps, la app te avisará de que toca subir.</div>`}
+  ${d.sid==='K'?`<div class="note">🚴 <b>Sesión de cardio:</b> añade bici, elíptica, cinta… Apunta los minutos; los km y las kcal si la máquina los da.${d.slots.length?'':'<br>Pulsa «＋ Añadir ejercicio» para empezar.'}</div>`:`${warmHTML()}<div class="note">⇄ <b>¿Máquina ocupada?</b> Pulsa «Cambiar» en el ejercicio y elige otro parecido.<br>⬆ <b>Subir peso:</b> cuando hagas todas las series llegando al número más alto de reps, la app te avisará de que toca subir.<br>🎯 <b>RIR:</b> apunta cuántas reps te quedaban en reserva (objetivo 2-3). Es opcional.</div>`}
   ${d.slots.map((sl,idx)=>sl.act?actHTML():`<div class="card ex" data-slot="${idx}">${cardHTML(idx)}</div>`).join('')}
   ${d.sid==='K'?`<button class="btn ghost block" id="addExBtn">＋ Añadir cardio</button>`:`<div class="card xcard"><h4 style="margin:0;font-size:16px">➕ Extras opcionales</h4>
     <div class="muted small" style="margin:2px 0 10px">Solo si te apetece. Se apuntan igual que el resto y cuentan en el resumen.</div>
@@ -868,15 +888,21 @@ function cardHTML(idx){
   const thumbs=x.img?x.img.map(f=>`<button class="thumb" data-zoom="${sl.e}">${imgTag(f)}</button>`).join(''):`<div class="thumb none" title="Sin foto">🏋️</div>`;
   return `<div class="top"><div class="thumbs">${thumbs}</div>
     <div class="grow"><div class="row between" style="align-items:flex-start"><h4>${x.n}</h4><span class="prog ${done===sl.sets.length?'full':''}">${cd?(done?'Hecho ✓':''):done+'/'+sl.sets.length}</span></div>
-    <div class="meta">${cd?'Cardio · minutos (km y kcal si los tienes)':sl.sets.length+' × '+repsFor(it,sl.e)}${x.h?' · '+x.h:''}</div>
+    <div class="meta">${cd?'Cardio · minutos (km y kcal si los tienes)':sl.sets.length+' × '+repsFor(it,sl.e)}${!cd&&!tm?`<span class="rirgoal">🎯 RIR ${RIR_GOAL}</span>`:''}${x.h?' · '+x.h:''}</div>
     <div class="exlinks"><a href="${yt(x.q)}" target="_blank" rel="noopener">▶ Ver vídeo</a><button data-swap>⇄ Cambiar</button>${!cd&&!tm&&!og?`<button data-om class="${sl.om?'om-on':''}">🔀 Otra máquina${sl.om?' ✓':''}</button>`:''}${sl.i==null?'<button data-rmx>✕ Quitar</button>':''}</div></div></div>
     ${musHTML(sl.e)}
     ${sl.om&&!og?`<div class="omnote"><span>🔀 <b>Otra máquina:</b> estas series cuentan como hechas, pero su peso no entra en la gráfica, los récords ni los kg movidos.</span><button data-om>Quitar</button></div>`:''}
     ${changed?`<div class="swapnote"><span>${S.swap[k]===sl.e?'Cambiado para siempre. ':''}Sustituye a <b>${esc(exName(def))}</b></span><button data-revert>↺ Volver</button></div>`:''}
     ${sl.i==null?`<div class="swapnote"><span>Ejercicio añadido hoy</span></div>`:''}
     ${isAlt?`<div class="chips" style="margin-top:10px">${it.alt.map(e=>`<button class="chip ${e===sl.e?'on':''}" data-alt="${e}">${exName(e)}</button>`).join('')}</div>`:''}
-    ${L&&!cd&&!tm&&hitTop(sl.e,L.sets,it)?`<div class="upnote">⬆ <b>¡Toca subir peso!</b> La última vez llegaste a ${topOf(repsFor(it,sl.e))} reps en todas las series. Hoy prueba con ${upHint(sl.e)}.</div>`:''}
+    ${(()=>{if(!L||cd||tm)return '';const a=rirAdvice(sl.e,L.sets,it);
+      if(a==='up')return `<div class="upnote">⬆ <b>¡Toca subir peso!</b> La última vez llegaste a ${topOf(repsFor(it,sl.e))} reps en todas las series. Hoy prueba con ${upHint(sl.e)}.</div>`;
+      if(a==='easy')return `<div class="upnote">⬆ <b>¡Toca subir peso!</b> La última vez te sobraban 4 o más repeticiones en todas las series. Hoy prueba con ${upHint(sl.e)}.</div>`;
+      if(a==='fail')return `<div class="rirnote">✋ <b>Repite peso.</b> Llegaste al tope de reps, pero alguna serie fue al fallo (RIR 0). Sube cuando lo hagas guardando 2-3 en reserva.</div>`;
+      if(a==='hard')return `<div class="rirnote">✋ La última vez alguna serie fue al fallo (RIR 0). No hace falta: para cuando te queden 2-3 repeticiones.</div>`;
+      return '';})()}
     <div class="last">${L?`<b>Última vez${md==='og'?' en otro gimnasio':md==='om'?' en otra máquina':''} (${dShort(L.date)}):</b> ${setsLine(sl.e,L.sets)}`:md?`Primera vez en ${md==='og'?'otro gimnasio':'otra máquina'}: apunta el peso que uses, no se mezclará con tu progreso.`:(cd?'Primera vez: empieza suave y ve subiendo el ritmo.':tm?'Primera vez: aguanta lo que puedas con buena postura.':'Primera vez: elige un peso con el que te sobren 2-3 repeticiones.')}</div>
+    ${!cd&&!tm?`<div class="set-head"><span></span><span>Peso</span><span>Reps</span><span><button data-rirhelp>RIR ⓘ</button></span><span></span></div>`:''}
     <div class="sets">${sl.sets.map((s,j)=>cd?
       `<div class="set cardio ${s.ok?'done':''}"><span class="n">${sl.sets.length>1?j+1:'⏱'}</span>
         <div class="field"><input inputmode="numeric" data-j="${j}" data-k="min" value="${esc(s.min)}" placeholder="${esc(s.ph)}"><span>min</span></div>
@@ -886,9 +912,10 @@ function cardHTML(idx){
       `<div class="set time ${s.ok?'done':''}"><span class="n">${j+1}</span>
         <div class="field"><input inputmode="numeric" data-j="${j}" data-k="sec" value="${esc(s.sec)}" placeholder="${esc(s.ph)}"><span>seg</span></div>
         <button class="tick" data-tick="${j}">✓</button></div>`:
-      `<div class="set ${s.ok?'done':''}"><span class="n">${j+1}</span>
+      `<div class="set wr ${s.ok?'done':''}"><span class="n">${j+1}</span>
         <div class="field"><input inputmode="decimal" data-j="${j}" data-k="kg" value="${esc(s.kg)}" placeholder="—"><span>kg</span></div>
         <div class="field"><input inputmode="numeric" data-j="${j}" data-k="reps" value="${esc(s.reps)}" placeholder="${esc(s.ph||repsFor(it,sl.e).split('-')[0])}"><span>reps</span></div>
+        <div class="field rir"><input inputmode="numeric" data-j="${j}" data-k="rir" value="${esc(s.rir)}" placeholder="—" aria-label="RIR"></div>
         <button class="tick" data-tick="${j}">✓</button></div>`).join('')}</div>
     <div class="setbtns"><button data-add>＋ ${cd?'Otro bloque':'Serie'}</button>${sl.sets.length>1?`<button data-del>− Quitar ${cd?'bloque':'serie'}</button>`:''}</div>`;
 }
@@ -920,6 +947,7 @@ function bindCard(el,idx){
     const allDone=sl.sets.every(z=>z.ok);
     startTimer(EX[sl.e].rest,allDone?'Siguiente ejercicio':'Descanso');
   });
+  const rh=el.querySelector('[data-rirhelp]');if(rh)rh.onclick=rirHelp;
   el.querySelectorAll('[data-alt]').forEach(b=>b.onclick=()=>{
     const e=b.dataset.alt;if(e===sl.e)return;
     if(sl.sets.some(s=>s.ok)&&!confirm('Ya tienes series hechas. ¿Cambiar de ejercicio y borrarlas?'))return;
@@ -986,6 +1014,11 @@ function finishSession(){
   if(d.sid!=='K')afterSession(d.sid);S.draft=null;S.justDone=id;save();stopTimer();renderTrain();window.scrollTo(0,0);
 }
 
+function rirHelp(){openModal(`<h3>¿Qué es el RIR?</h3>
+  <p><b>RIR</b> = repeticiones en reserva: cuántas más podrías haber hecho con buena técnica al terminar la serie.</p>
+  <p>• <b>0</b>: no podías hacer ni una más (al fallo).<br>• <b>1</b>: te quedaba una.<br>• <b>2-3</b>: te quedaban 2 o 3. <b>Este es tu objetivo.</b><br>• <b>4 o más</b>: el peso se te queda corto.</p>
+  <p class="muted small">Es opcional: si no lo apuntas, la app funciona igual. Si lo apuntas, te avisa mejor de cuándo subir peso.</p>
+  <button class="btn pri block" data-close>Entendido</button>`);}
 /* Extras de abdomen: los habituales primero, y el resto de abdomen debajo */
 function addAbs(){const inUse=S.draft.slots.filter(z=>!z.act).map(z=>z.e);
   openPicker({title:'Añadir abdominales',exclude:inUse,first:'Abdomen',only:'Abdomen',top:EXTRA_ABS,onPick:e=>{closeModal();
@@ -1026,7 +1059,7 @@ let ED=null;
 function openEdit(id){const L=S.log.find(l=>l.id===id);if(!L)return;
   ED=JSON.parse(JSON.stringify(L));
   const str=v=>v==null?'':String(v);
-  ED.ex.forEach(x=>x.sets.forEach(s=>{if(isCardio(x.e)){s.min=str(s.min);s.km=s.km==null?'':fmt(s.km);s.kcal=str(s.kcal);}else if(isTime(x.e))s.sec=str(s.sec);else{s.kg=fmt(s.kg);s.reps=str(s.reps);}}));
+  ED.ex.forEach(x=>x.sets.forEach(s=>{if(isCardio(x.e)){s.min=str(s.min);s.km=s.km==null?'':fmt(s.km);s.kcal=str(s.kcal);}else if(isTime(x.e))s.sec=str(s.sec);else{s.kg=fmt(s.kg);s.reps=str(s.reps);s.rir=str(s.r);}}));
   renderEdit();$('#sheet').scrollTop=0;}
 function renderEdit(){
   const sc=$('#modal').classList.contains('show')?$('#sheet').scrollTop:0;
@@ -1039,7 +1072,7 @@ function renderEdit(){
       ${!cd&&!tm&&!ED.og?`<button class="chip ${x.om?'on':''}" style="margin:6px 0 2px;min-height:32px;font-size:13px" data-eom="${i}">🔀 Otra máquina${x.om?' ✓ (el peso no cuenta)':''}</button>`:''}
       ${x.sets.map((s,j)=>cd?`<div class="set cardio"><span class="n">${j+1}</span><div class="field"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="min" value="${esc(s.min)}"><span>min</span></div><div class="field"><input inputmode="decimal" data-ei="${i}" data-ej="${j}" data-ek="km" value="${esc(s.km)}"><span>km</span></div><div class="field"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="kcal" value="${esc(s.kcal)}"><span>kcal</span></div><button class="tick" data-edels="${i}:${j}" aria-label="Borrar">🗑</button></div>`
         :tm?`<div class="set time"><span class="n">${j+1}</span><div class="field"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="sec" value="${esc(s.sec)}"><span>seg</span></div><button class="tick" data-edels="${i}:${j}" aria-label="Borrar serie">🗑</button></div>`
-        :`<div class="set"><span class="n">${j+1}</span><div class="field"><input inputmode="decimal" data-ei="${i}" data-ej="${j}" data-ek="kg" value="${esc(s.kg)}"><span>kg</span></div><div class="field"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="reps" value="${esc(s.reps)}"><span>reps</span></div><button class="tick" data-edels="${i}:${j}" aria-label="Borrar serie">🗑</button></div>`).join('')}
+        :`<div class="set wr"><span class="n">${j+1}</span><div class="field"><input inputmode="decimal" data-ei="${i}" data-ej="${j}" data-ek="kg" value="${esc(s.kg)}"><span>kg</span></div><div class="field"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="reps" value="${esc(s.reps)}"><span>reps</span></div><div class="field rir"><input inputmode="numeric" data-ei="${i}" data-ej="${j}" data-ek="rir" value="${esc(s.rir)}" placeholder="RIR"></div><button class="tick" data-edels="${i}:${j}" aria-label="Borrar serie">🗑</button></div>`).join('')}
       <div class="setbtns"><button data-eadds="${i}">＋ Serie</button></div></div>`;}).join('')}
     <button class="btn ghost block" id="eAddEx">＋ Añadir ejercicio</button>
     ${ED.act?`<div class="ed-ex"><div class="row between"><b style="font-size:15px">Abdomen</b>${ED.act?'<button class="btn sm danger" id="eActDel">Quitar</button>':'<button class="btn sm" id="eActAdd">＋ Añadir</button>'}</div>
