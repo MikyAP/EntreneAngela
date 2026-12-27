@@ -100,6 +100,9 @@ h2{font-size:17px;margin:18px 0 8px}
 .thumbs{display:flex;gap:4px;flex:none}
 .thumb{width:62px;height:62px;border-radius:10px;background:#fff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;padding:0;flex:none}
 .thumb img{width:100%;height:100%;object-fit:contain}
+.thumb.mv{width:112px;height:112px;border-radius:14px}
+.thumb.mv img{object-fit:cover}
+.imgview.one+.imgview{margin-top:8px}
 .thumb.none{background:var(--card2);font-size:22px;color:var(--muted)}
 .ex h4{margin:0 0 2px;font-size:16px;line-height:1.25}
 .ex .meta{font-size:13px;color:var(--muted)}
@@ -626,10 +629,26 @@ function setsLine(e,sets){
   const same=sets.every(s=>s.kg===sets[0].kg);
   return same?fmt(sets[0].kg)+' kg × '+sets.map(s=>s.reps+rirTxt(s)).join(' · '):sets.map(s=>setTxt(e,s)).join(' · ');
 }
+/* ===== Figuras 3D (carpeta mi3d/): id-a (inicio), id-b (final) e id-m (en movimiento) ===== */
+const FIGB='mi3d/';
+const FIG={"bench":"bench","incdb":"inclinedb","cablefly":"cablefly","military":"militarybar","cablelat":"cablelat","pushdown":"pushdownaj","latpull":"pulldown","row":"seatedrow","pulldownm":"neutralpulldown","facepull":"facepull","curl":"dbcurl","hammer":"hammercurl","machcurl":"machcurl","chestpress":"chestpress","pecpolea":"lowfly","shoulderm":"shoulderpress","disco":"plateraise","trimach":"machtri","overhead":"ohtricepscable","preacher":"preachercurl","legpress":"legpress","rdl":"rdl","hipthrust":"hipthrustbar","legext":"legext","legcurl":"legcurl","machrow":"machrow","abd":"abductor","add":"adductor","calf":"calf","lumbar":"lumbarmach","cablecrunch":"polcrunch","plank":"plank","pallof":"pallof","db-bench-press":"dbbench","smith-machine-bench-press":"smithbench","incline-bench-press":"inclinebench","smith-machine-incline-bench-press":"smithincline","cable-chest-press":"cablepress","machine-chest-fly":"pecdeck","db-fly":"dbfly","incline-dumbbell-fly":"inclinefly","dips":"tdips","assisted-dips":"assistdips","dumbbell-shoulder-press":"dbshoulder","smith-machine-shoulder-press":"smithshoulder","lateral-raise":"latraise","seated-dumbbell-lateral-raise":"seatedlat","plate-loaded-lateral-raise":"machlatraise","dumbbell-front-raise":"dbfront","cable-front-raise":"cablefront","machine-reverse-fly":"revpecdeck","rear-delt-fly":"bentfly","dumbbell-face-pull":"dbfacepull","v-bar-tricep-pushdown":"vbarpush","single-arm-tricep-pushdown":"onearmpush","overhead-tricep-extension":"ohtridb","seated-dip-machine":"seateddip","close-grip-bench-press":"closebench","ez-bar-lying-tricep-extension":"skullcrusher","tricep-kickback":"kickback","cable-tricep-kickback":"cablekicktri","bench-dips":"benchdips","close-grip-lat-pulldown":"neutralpulldown","reverse-grip-lat-pulldown":"revpulldown","one-arm-lat-pulldown":"onearmpulldown","straight-arm-pulldown":"straightarm","assisted-pull-ups":"assistpullup","pull-up":"pullup","single-arm-db-row":"row","bent-over-db-row":"bentdbrow","chest-supported-db-row":"chestdbrow","barbell-row":"barrow","t-bar-row":"tbarrow","wide-grip-seated-cable-row":"widecablerow","one-arm-seated-cable-row":"onearmrow","barbell-curl":"barbellcurl","ez-bar-curl":"ezcurl","cable-curl":"cablecurl","incline-db-curl":"inclinecurl","concentration-curl":"conccurl","cable-hammer-curl":"cablehammer","db-preacher-curl":"dbpreacher","machine-preacher-curl":"machcurl","spider-curl":"spidercurl","hack-squat":"hacksquat","smith-machine-squat":"smithsquat","squat":"squatbar","goblet-squat":"gobletsquat","bulgarian-split-squat":"bulgarian","db-lunge":"lunge","single-leg-extension":"onelegext","wide-stance-leg-press":"widepress","seated-leg-curl":"seatedlegcurl","dumbbell-romanian-deadlift":"dbrdl","good-morning":"goodmorning","smith-machine-hip-thrust":"smithhipthrust","plate-loaded-glute-drive":"hipthrust","glute-bridge":"glutebridge","cable-kickback":"glutekick","seated-calf-raise":"seatedcalf","standing-calf-raise":"calf","smith-machine-calf-raise":"smithcalf","dumbbell-calf-raise":"dbcalf","banded-seated-hip-abduction":"bandabd","back-extension":"backext","machine-seated-crunch":"machcrunch","hanging-knee-raise":"hangknee","hanging-leg-raise":"hanglegs","crunches":"wcrunch","reverse-crunches":"revcrunch","decline-crunch":"declinecrunch","ab-wheel-rollout":"abwheel","side-plank":"sideplank"};
+const IMODES={m3a:['🧍','3D animado'],m3:['🧍','3D fijo'],foto:['📷','Fotos']};
+const imgMode=()=>IMODES[(S.ui||{}).img]?S.ui.img:'m3a';
+/* con figura 3D: siempre, salvo que se elijan las fotos y el ejercicio tenga foto */
+const use3=e=>!!FIG[e]&&(imgMode()!=='foto'||!EX[e].img);
+const hasImg=e=>!!EX[e]&&(use3(e)||!!EX[e].img);
+const figTag=(e,k)=>`<img src="${FIGB+FIG[e]}-${k}.webp" alt="" loading="lazy" decoding="async" onerror="figErr(this,'${e}')">`;
+/* si falta la figura, sale la foto de siempre */
+function figErr(el,e){const x=EX[e];if(x.img){el.onerror=function(){imgErr(this,x.img[0]);};el.src=IMGB+x.img[0]+'.webp';}else{el.parentNode.classList.add('none');el.remove();}}
+/* imágenes fijas de un ejercicio (inicio y final) */
+const stills=e=>use3(e)?[figTag(e,'a'),figTag(e,'b')]:(EX[e].img||[]).map(f=>imgTag(f));
+/* miniaturas de la tarjeta de la sesión */
+function cardThumbs(e){if(!hasImg(e))return `<div class="thumb none" title="Sin foto">🏋️</div>`;
+  if(use3(e)&&imgMode()==='m3a')return `<button class="thumb mv" data-zoom="${e}" aria-label="Ver en grande">${figTag(e,'m')}</button>`;
+  return stills(e).map(t=>`<button class="thumb" data-zoom="${e}" aria-label="Ver en grande">${t}</button>`).join('');}
 function imgTag(file,cls){return `<img src="${IMGB+file}.webp" alt="" loading="lazy" onerror="imgErr(this,'${file}')" class="${cls||''}">`;}
 function imgErr(el,file){if(!el.dataset.f){el.dataset.f=1;el.src=IMGB2+file+'.webp';}else{el.parentNode.classList.add('none');el.remove();}}
-function thumbHTML(e,zoom){const x=EX[e];if(!x||!x.img)return `<div class="thumb none">🏋️</div>`;
-  return zoom?x.img.map(f=>`<button class="thumb" data-zoom="${e}">${imgTag(f)}</button>`).join(''):`<div class="thumb">${imgTag(x.img[0])}</div>`;}
+function thumbHTML(e){return hasImg(e)?`<div class="thumb">${stills(e)[0]}</div>`:`<div class="thumb none">🏋️</div>`;}
 
 /* reps objetivo de un hueco (si se cambia a un ejercicio por tiempo, pasa a segundos) */
 function repsFor(it,e){
@@ -885,7 +904,7 @@ function cardHTML(idx){
   const def=sl.i!=null?slotDefault(S.draft.sid,sl.i):null;
   const isAlt=it.alt&&it.alt.includes(sl.e);
   const changed=sl.i!=null&&!isAlt&&sl.e!==def;
-  const thumbs=x.img?x.img.map(f=>`<button class="thumb" data-zoom="${sl.e}">${imgTag(f)}</button>`).join(''):`<div class="thumb none" title="Sin foto">🏋️</div>`;
+  const thumbs=cardThumbs(sl.e);
   return `<div class="top"><div class="thumbs">${thumbs}</div>
     <div class="grow"><div class="row between" style="align-items:flex-start"><h4>${x.n}</h4><span class="prog ${done===sl.sets.length?'full':''}">${cd?(done?'Hecho ✓':''):done+'/'+sl.sets.length}</span></div>
     <div class="meta">${cd?'Cardio · minutos (km y kcal si los tienes)':sl.sets.length+' × '+repsFor(it,sl.e)}${!cd&&!tm?`<span class="rirgoal">🎯 RIR ${RIR_GOAL}</span>`:''}${x.h?' · '+x.h:''}</div>
@@ -1139,8 +1158,8 @@ function openClase(id,presetDate){
 function openModal(html){$('#sheet').innerHTML=html;$('#modal').classList.add('show');$('#sheet').querySelectorAll('[data-close]').forEach(b=>b.onclick=closeModal);}
 function closeModal(){$('#modal').classList.remove('show');}
 $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal();};
-function zoom(e){const x=EX[e];
-  openModal(`<h3>${x.n}</h3><div class="imgview ${x.img.length===1?'one':''}">${x.img.map((f,i)=>`<figure>${imgTag(f)}<figcaption>${x.img.length===1?'Posición':i?'Final':'Inicio'}</figcaption></figure>`).join('')}</div>
+function zoom(e){const x=EX[e],st=stills(e);
+  openModal(`<h3>${x.n}</h3>${use3(e)&&imgMode()==='m3a'?`<div class="imgview one"><figure>${figTag(e,'m')}</figure></div>`:''}<div class="imgview ${st.length===1?'one':''}">${st.map((t,i)=>`<figure>${t}<figcaption>${st.length===1?'Posición':i?'Final':'Inicio'}</figcaption></figure>`).join('')}</div>
   ${musHTML(e,'zoom-mus')}
   <div class="row" style="margin-top:14px"><a class="btn grow" href="${yt(x.q)}" target="_blank" rel="noopener">▶ Ver vídeo</a><button class="btn pri grow" data-close>Cerrar</button></div>`);}
 
@@ -1288,7 +1307,7 @@ function groupEx(k){const es=[];const add=e=>{if(e&&EX[e]&&!es.includes(e))es.pu
   ROUT[k].it.forEach((it,i)=>{if(it.act)return;add(S.swap[k+i]);(it.alt||[it.e]).forEach(add);});
   S.log.forEach(l=>{if(l.type==='sesion'&&l.sid===k)(l.ex||[]).forEach(x=>add(x.e));});return es;}
 function groupOf(e){return isCardio(e)?'K':ORDER.find(k=>groupEx(k).includes(e))||'A';}
-function phTag(e){const x=EX[e];return x&&x.img?imgTag(x.img[0]):'🏋️';}
+function phTag(e){return hasImg(e)?stills(e)[0]:'🏋️';}
 function moveChart(d){const es=groupEx(chartGroup),i=es.indexOf(chartSel);chartSel=es[(i+d+es.length)%es.length];renderChart();}
 function renderChart(){
   const v=$('#v-chart');
@@ -1298,7 +1317,7 @@ function renderChart(){
   const tm=isTime(chartSel),cd=isCardio(chartSel),data=seriesFor(chartSel),unit=cd?(chartMetric==='max'?'min':'km'):tm?'s':'kg',kk=cd?chartMetric:'max';
   const head=`<div class="card"><div class="chead" id="chead">
       <button class="arr" data-mv="-1" aria-label="Anterior">‹</button>
-      <div class="mid"><div class="ph ${x.img?'':'none'}">${phTag(chartSel)}</div><div style="min-width:0"><b>${x.n}</b><small>${idx+1} de ${es.length} · ${sidLabel(chartGroup)}</small></div></div>
+      <div class="mid"><div class="ph ${hasImg(chartSel)?'':'none'}">${phTag(chartSel)}</div><div style="min-width:0"><b>${x.n}</b><small>${idx+1} de ${es.length} · ${sidLabel(chartGroup)}</small></div></div>
       <button class="arr" data-mv="1" aria-label="Siguiente">›</button></div>`;
   let body;
   if(!data.length){body=head+`<div class="empty" style="padding:24px 6px 8px">Aún no hay registros de este ejercicio.<br>Desliza o usa las flechas para ver otro.</div></div>`;}
@@ -1316,7 +1335,7 @@ function renderChart(){
     <tbody>${[...data].reverse().map(d=>`<tr><td>${dShort(d.date)}</td><td>${setsLine(chartSel,d.sets)}</td><td class="r">${fmt(d[chartMetric])}</td></tr>`).join('')}</tbody></table></div>`;}
   v.innerHTML=`<h2>Gráficas</h2>
   <div class="chips">${[...ORDER,'K'].map(k=>`<button class="chip ${k===chartGroup?'on':''}" data-grp="${k}">${k==='K'?'🚴 Cardio':sidLabel(k)}</button>`).join('')}</div>
-  <div class="strip" id="strip">${es.map(e=>`<button class="tile ${e===chartSel?'on':''} ${seriesFor(e).length?'':'nodata'}" data-ex="${e}"><div class="ph ${EX[e].img?'':'none'}">${phTag(e)}</div><span>${EX[e].n}</span></button>`).join('')}</div>
+  <div class="strip" id="strip">${es.map(e=>`<button class="tile ${e===chartSel?'on':''} ${seriesFor(e).length?'':'nodata'}" data-ex="${e}"><div class="ph ${hasImg(e)?'':'none'}">${phTag(e)}</div><span>${EX[e].n}</span></button>`).join('')}</div>
   ${body}`;
   v.querySelectorAll('[data-grp]').forEach(b=>b.onclick=()=>{chartGroup=b.dataset.grp;const g=groupEx(chartGroup);chartSel=g.find(e=>seriesFor(e).length)||g[0];renderChart();});
   v.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{chartSel=b.dataset.ex;renderChart();});
@@ -1370,6 +1389,9 @@ function renderSet(){
     <div class="muted small" style="margin-top:4px">${(S.ui.mode||'auto')==='auto'?'Sigue el modo claro u oscuro de tu móvil.':'Siempre en modo '+(S.ui.mode==='dark'?'oscuro':'claro')+'.'}</div>
     <div class="muted small" style="margin:12px 0 0">Color principal</div>
     <div class="sw-row">${Object.entries(ACCS).map(([k,a])=>`<div class="sw-wrap"><button class="sw ${(S.ui.acc||'orange')===k?'on':''}" style="background:${a.c}" data-acc="${k}" aria-label="${a.n}">${(S.ui.acc||'orange')===k?'✓':''}</button><span class="sw-lbl">${a.n}</span></div>`).join('')}</div></div>
+  <div class="card"><b>🧍 Imágenes de los ejercicios</b>
+    <div class="seg" style="width:100%;margin-top:10px">${Object.entries(IMODES).map(([k,[ic,n]])=>`<button class="grow ${imgMode()===k?'on':''}" data-img="${k}">${ic} ${n}</button>`).join('')}</div>
+    <div class="muted small" style="margin-top:6px">${{m3a:'La figura hace el movimiento completo. Tócala para verla en grande con el inicio y el final.',m3:'Dos imágenes: inicio y final.',foto:'Las fotos de siempre. Los ejercicios sin foto salen en 3D.'}[imgMode()]} El cardio sale siempre con foto.</div></div>
   <div class="card"><b>Siguiente sesión</b><div class="muted small" style="margin:2px 0 10px">Las sesiones se alternan: ${ORDER_TXT()} y vuelta a empezar, sin días fijos. Cada vez que vayas, la app te pone la que toca. Cámbiala aquí solo si se ha descolocado.</div>
     <div class="chips">${ORDER.map(k=>`<button class="chip ${k===S.next?'on':''}" data-nx="${k}">${sidLabel(k)}</button>`).join('')}</div></div>
   <div class="card"><b>Ejercicios cambiados para siempre</b>
@@ -1382,6 +1404,7 @@ function renderSet(){
     <button class="btn ghost danger block" id="wipeBtn">Borrar todos los datos</button></div>
   <footer class="attr">Imágenes de ejercicios: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener">RepDB (repdb.co)</a><br>Mapa muscular: react-body-highlighter (MIT)<br>Los vídeos abren una búsqueda en YouTube del ejercicio.</footer>`;
   v.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.ui=Object.assign({},S.ui,{mode:b.dataset.mode});save();applyTheme();renderSet();});
+  v.querySelectorAll('[data-img]').forEach(b=>b.onclick=()=>{S.ui=Object.assign({},S.ui,{img:b.dataset.img});save();renderSet();});
   v.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{S.ui=Object.assign({},S.ui,{acc:b.dataset.acc});save();applyTheme();renderSet();});
   v.querySelectorAll('[data-nx]').forEach(b=>b.onclick=()=>{setNext(b.dataset.nx);S._pick=null;save();renderSet();nextPill();toast('Siguiente: '+sidLabel(S.next));});
   v.querySelectorAll('[data-unsw]').forEach(b=>b.onclick=()=>{delete S.swap[b.dataset.unsw];save();renderSet();toast('Vuelve el ejercicio original');});
