@@ -507,7 +507,7 @@ const LBL={chest:'Pecho',delts:'Hombro',reardelts:'Hombro post.',triceps:'Tríce
 
 const ROUT={
   A:{t:'Cuerpo completo · prensa, pecho y jalón',it:[{e:'legpress',s:3,r:'10-12'},{alt:['chestpress','db-bench-press'],s:3,r:'10-12'},{e:'latpull',s:3,r:'10-12'},{alt:['legcurl','seated-leg-curl'],s:2,r:'12-15'},{alt:['lateral-raise','plate-loaded-lateral-raise'],s:2,r:'12-15'},{e:'abd',s:2,r:'15'}]},
-  B:{t:'Cuerpo completo · sentadilla, remo y pecho',it:[{alt:['goblet-squat','smith-machine-squat'],s:3,r:'10-12'},{alt:['row','machrow'],s:3,r:'10-12'},{e:'machine-chest-fly',s:2,r:'12-15'},{alt:['shoulderm','dumbbell-shoulder-press'],s:2,r:'10-12'},{e:'add',s:2,r:'15'},{e:'cable-curl',s:2,r:'12'},{e:'pushdown',s:2,r:'12'}]}
+  B:{t:'Cuerpo completo · sentadilla, remo y pecho',it:[{alt:['goblet-squat','smith-machine-squat'],s:3,r:'10-12'},{alt:['row','machrow'],s:3,r:'10-12'},{e:'chestpress',s:2,r:'10-12'},{e:'machine-chest-fly',s:2,r:'12-15'},{alt:['shoulderm','dumbbell-shoulder-press'],s:2,r:'10-12'},{e:'add',s:2,r:'15'},{e:'cable-curl',s:2,r:'12'},{e:'pushdown',s:2,r:'12'}]}
 };
 const ORDER=['A','B'];
 /* Sin días fijos: A y B se alternan cada vez que va, sin descansos programados */
@@ -528,12 +528,20 @@ const WARM={
 /* ============ Estado ============ */
 const EXTRA_ABS=['machine-seated-crunch','cablecrunch','hanging-knee-raise','hanging-leg-raise','plank','pallof'];
 const KEY='entreno_angela_v1';
+const RV=1;
 let S=load();
 function load(){
-  const base={v:1,log:[],next:'A',cpos:0,body:[],draft:null,alt:{},swap:{},justDone:null,ui:{mode:'auto',acc:'orange'}};
-  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.log))return Object.assign(base,s);}catch(e){}
+  const base={v:1,rv:RV,log:[],next:'A',cpos:0,body:[],draft:null,alt:{},swap:{},justDone:null,ui:{mode:'auto',acc:'orange'}};
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.log))return migRout(Object.assign(base,{rv:0},s));}catch(e){}
   return base;
 }
+/* Versión de la rutina. rv 1: press de pecho en máquina en la posición 3 de la sesión B
+   → los cambios guardados de B desde esa posición se corren un puesto para que sigan en su ejercicio */
+function migRout(s){
+  if((s.rv||0)<1){const sh=o=>{const r={};Object.keys(o||{}).forEach(k=>{const i=+k.slice(1);r[k[0]==='B'&&i>=2?'B'+(i+1):k]=o[k];});return r;};
+    s.alt=sh(s.alt);s.swap=sh(s.swap);
+    if(s.draft&&s.draft.sid==='B'&&Array.isArray(s.draft.slots))s.draft.slots.forEach(z=>{if(z.i!=null&&z.i>=2)z.i++;});}
+  s.rv=RV;return s;}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('No se pudo guardar en este navegador');}}
 /* ===== Estilo de la web ===== */
 const ACCS={"orange": {"n": "Naranja", "c": "#e4572e"}, "blue": {"n": "Azul", "c": "#2563eb"}, "green": {"n": "Verde", "c": "#16a34a"}, "purple": {"n": "Morado", "c": "#7c3aed"}, "pink": {"n": "Rosa", "c": "#db2777"}, "teal": {"n": "Turquesa", "c": "#0e8f9b"}};
@@ -1423,7 +1431,7 @@ function renderSet(){
   v.querySelectorAll('[data-nx]').forEach(b=>b.onclick=()=>{setNext(b.dataset.nx);S._pick=null;save();renderSet();nextPill();toast('Siguiente: '+sidLabel(S.next));});
   v.querySelectorAll('[data-unsw]').forEach(b=>b.onclick=()=>{delete S.swap[b.dataset.unsw];save();renderSet();toast('Vuelve el ejercicio original');});
   $('#expBtn').onclick=()=>{
-    const data=JSON.stringify({app:'entreno-angela',v:1,exported:new Date().toISOString(),log:S.log,next:S.next,cpos:S.cpos,body:S.body,alt:S.alt,swap:S.swap,ui:S.ui},null,1);
+    const data=JSON.stringify({app:'entreno-angela',v:1,exported:new Date().toISOString(),log:S.log,next:S.next,cpos:S.cpos,body:S.body,alt:S.alt,swap:S.swap,rv:RV,ui:S.ui},null,1);
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download='entreno-angela-copia-'+todayISO()+'.json';
     document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
     S.lastExport=todayISO();save();renderSet();toast('Copia descargada');};
@@ -1433,7 +1441,7 @@ function renderSet(){
 $('#fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='entreno-angela'||!Array.isArray(d.log))throw 0;
     if(!confirm(`La copia tiene ${d.log.length} registros. Sustituirá a los ${S.log.length} actuales. ¿Continuar?`))return;
-    S.log=d.log;sortLog();S.next=ORDER.includes(d.next)?d.next:'A';S.cpos=typeof d.cpos==='number'&&CYCLE[d.cpos]?d.cpos:CYCLE.indexOf(S.next);S.body=Array.isArray(d.body)?d.body:[];S.alt=d.alt||{};S.swap=d.swap||{};if(d.ui)S.ui=d.ui;applyTheme();S.justDone=null;save();toast('Copia importada');render();}
+    S.log=d.log;sortLog();S.next=ORDER.includes(d.next)?d.next:'A';S.cpos=typeof d.cpos==='number'&&CYCLE[d.cpos]?d.cpos:CYCLE.indexOf(S.next);S.body=Array.isArray(d.body)?d.body:[];{const m=migRout({alt:d.alt||{},swap:d.swap||{},rv:d.rv||0});S.alt=m.alt;S.swap=m.swap;S.rv=RV;}if(d.ui)S.ui=d.ui;applyTheme();S.justDone=null;save();toast('Copia importada');render();}
     catch(err){alert('Ese archivo no es una copia válida de esta app.');}e.target.value='';};
   r.readAsText(f);};
 
